@@ -5,9 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../core/bdt_utils.dart';
 import '../theme/sentinel_theme.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../viewmodels/case_workspace_viewmodel.dart';
 import '../viewmodels/queue_viewmodel.dart';
 import '../viewmodels/verdict_detail_viewmodel.dart';
 import '../widgets/sentinel_badges.dart';
+import 'case_workspace_screen.dart';
 import 'verdict_detail_screen.dart';
 
 class QueueScreen extends StatefulWidget {
@@ -15,11 +17,13 @@ class QueueScreen extends StatefulWidget {
     super.key,
     required this.queueViewModel,
     required this.detailViewModel,
+    required this.caseViewModel,
     required this.authViewModel,
   });
 
   final QueueViewModel queueViewModel;
   final VerdictDetailViewModel detailViewModel;
+  final CaseWorkspaceViewModel caseViewModel;
   final AuthViewModel authViewModel;
 
   @override
@@ -27,12 +31,20 @@ class QueueScreen extends StatefulWidget {
 }
 
 class _QueueScreenState extends State<QueueScreen> {
+  final _searchCtrl = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.queueViewModel.refresh();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -47,6 +59,62 @@ class _QueueScreenState extends State<QueueScreen> {
             if (!isWide) return listPane;
 
             final selectedId = widget.queueViewModel.selectedTransactionId;
+            final selectedCaseId = widget.queueViewModel.selectedCaseId;
+
+            Widget rightPane;
+            if (selectedCaseId != null) {
+              rightPane = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: const BoxDecoration(
+                      color: SentinelColors.surfaceCard,
+                      border: Border(
+                        bottom: BorderSide(color: SentinelColors.borderSubtle),
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () =>
+                            widget.queueViewModel.selectCase(null),
+                        icon: const Icon(Icons.arrow_back, size: 18),
+                        label: const Text('Back to Verdict'),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: CaseWorkspaceScreen(
+                      caseId: selectedCaseId,
+                      viewModel: widget.caseViewModel,
+                      authViewModel: widget.authViewModel,
+                      embedded: true,
+                    ),
+                  ),
+                ],
+              );
+            } else if (selectedId != null) {
+              rightPane = VerdictDetailScreen(
+                transactionId: selectedId,
+                viewModel: widget.detailViewModel,
+                authViewModel: widget.authViewModel,
+                embedded: true,
+                onCaseOpened: (caseId) =>
+                    widget.queueViewModel.selectCase(caseId),
+              );
+            } else {
+              rightPane = const Center(
+                child: Text(
+                  'Select a transaction to inspect verdict & 0..1 case.',
+                  style: TextStyle(color: SentinelColors.inkSecondary),
+                ),
+              );
+            }
+
             return Row(
               children: [
                 Expanded(flex: 5, child: listPane),
@@ -54,22 +122,7 @@ class _QueueScreenState extends State<QueueScreen> {
                   width: 1,
                   color: SentinelColors.borderSubtle,
                 ),
-                Expanded(
-                  flex: 6,
-                  child: selectedId == null
-                      ? const Center(
-                          child: Text(
-                            'Select a transaction to inspect verdict & 0..1 case.',
-                            style: TextStyle(color: SentinelColors.inkSecondary),
-                          ),
-                        )
-                      : VerdictDetailScreen(
-                          transactionId: selectedId,
-                          viewModel: widget.detailViewModel,
-                          authViewModel: widget.authViewModel,
-                          embedded: true,
-                        ),
-                ),
+                Expanded(flex: 6, child: rightPane),
               ],
             );
           },
@@ -111,6 +164,34 @@ class _QueueScreenState extends State<QueueScreen> {
               ],
             ),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: TextField(
+            controller: _searchCtrl,
+            decoration: InputDecoration(
+              labelText: 'Filter by Account ID',
+              hintText: 'e.g. ACC-BD-1002',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searchCtrl.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear account filter',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        widget.queueViewModel.setAccountQuery('');
+                      },
+                    ),
+            ),
+            onSubmitted: widget.queueViewModel.setAccountQuery,
+            onChanged: (value) {
+              setState(() {});
+              if (value.isEmpty) {
+                widget.queueViewModel.setAccountQuery('');
+              }
+            },
+          ),
+        ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

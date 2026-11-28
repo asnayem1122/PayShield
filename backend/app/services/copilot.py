@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Literal
+
+import httpx
 
 from app.core.config import Settings
 from app.db.models import Transaction
@@ -35,6 +38,8 @@ _CHECKLIST_BY_RULE_BN: dict[str, str] = {
     "NEW_DEVICE": "গ্রাহকের সাম্প্রতিক সেশন লগের সাথে নতুন ডিভাইস আইডি যাচাই করুন।",
     "NEW_COUNTERPARTY": "হিসাবধারীর সাথে নতুন প্রাপকের (counterparty) সম্পর্ক নিশ্চিত করুন।",
 }
+
+_DEFAULT_LLM_ENDPOINT = "https://api.openai.com/v1/chat/completions"
 
 
 def build_deterministic_copilot_summary(
@@ -109,7 +114,62 @@ async def generate_copilot_summary(
     lang: Literal["en", "bn"],
     settings: Settings,
 ) -> CopilotSummaryResponse:
-    # Deterministic local template fallback is always used when no API key is configured.
-    # Even if an external LLM key is configured in the future, any timeout/failure falls back cleanly.
-    _ = settings.copilot_api_key
-    return build_deterministic_copilot_summary(case_id=case_id, tx=tx, lang=lang)
+    api_key = (settings.copilot_api_key or "").strip()
+    if not api_key:
+        return build_deterministic_copilot_summary(case_id=case_id, tx=tx, lang=lang)
+
+    endpoint = os.getenv("PAYSHIELD_COPILOT_ENDPOINT", _DEFAULT_LLM_ENDPOINT)
+    model = os.getenv("PAYSHIELD_COPILOT_MODEL", "gpt-4o-mini")
+    rules = json.loads(tx.triggered_rules_json)
+    prompt_payload = {
+        "decision": tx.decision,
+        "risk_score": tx.risk_score,
+        "amount_bdt": f"{tx.amount_paisa:.2f}",
+        "tx_timestamp_dhaka": tx.tx_timestamp_dhaka,
+        "triggered_rules": rules,
+        "lang": lang,
+    }
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=settings.copilot_timeout_seconds
+        ) as client:
+            resp = await client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": model,
+                    "temperature": 0,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": (
+                                "You are a read-only fraud evidence narrator. "
+                                "Never recalculate amounts or change risk_score/decision. "
+                                "Return JSON with keys 'summary' (string) and "
+                                "'verification_checklist' (list of strings)."
+                            ),
+                        },
+                        {"role": "user", "content": json.dumps(prompt_payload)},
+                    ],
+                },
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+            parsed = json.loads(content)
+            summary = str(parsed["summary"]).strip()
+            checklist = [str(item).strip() for item in parsed["verification_checklist"]]
+            if not summary or not checklist:
+                raise ValueError("Empty LLM copilot response fields")
+            return CopilotSummaryResponse(
+                case_id=case_id,
+                lang=lang,
+                summary=summary,
+                verification_checklist=checklist,
+                source="llm",
+                disclaimer=_DISCLAIMER_BN if lang == "bn" else _DISCLAIMER_EN,
+            )
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError):
+        return build_deterministic_copilot_summary(case_id=case_id, tx=tx, lang=lang)

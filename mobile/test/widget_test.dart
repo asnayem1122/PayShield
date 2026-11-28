@@ -255,4 +255,37 @@ void main() {
     expect(find.text('Source: deterministic_fallback'), findsOneWidget);
     expect(find.text('English summary'), findsOneWidget);
   });
+
+  testWidgets('Desktop >=840dp Queue renders account search and split-pane case swap',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final api = _FakePayShieldApi();
+    await tester.pumpWidget(PayShieldApp(apiOverride: api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sign in as Fraud Analyst'));
+    await tester.pumpAndSettle();
+
+    // Account ID search field is visible
+    expect(find.text('Filter by Account ID'), findsOneWidget);
+
+    // Select BLOCK transaction on left pane -> VerdictDetail appears in right pane
+    await tester.tap(find.text('BDT 100,000.00'));
+    await tester.pumpAndSettle();
+    expect(find.text('View Case Workspace (OPEN)'), findsOneWidget);
+
+    // Click View Case Workspace -> swaps right pane to CaseWorkspace with Back to Verdict
+    await tester.tap(find.text('View Case Workspace (OPEN)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Back to Verdict'), findsOneWidget);
+    expect(find.text('Start Review (IN_REVIEW)'), findsOneWidget);
+
+    // Back to Verdict returns to VerdictDetail in right pane
+    await tester.tap(find.text('Back to Verdict'));
+    await tester.pumpAndSettle();
+    expect(find.text('View Case Workspace (OPEN)'), findsOneWidget);
+  });
 }

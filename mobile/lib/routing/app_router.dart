@@ -53,6 +53,7 @@ GoRouter buildAppRouter({
                 builder: (context, state) => QueueScreen(
                   queueViewModel: queueViewModel,
                   detailViewModel: verdictDetailViewModel,
+                  caseViewModel: caseWorkspaceViewModel,
                   authViewModel: authViewModel,
                 ),
               ),

@@ -16,6 +16,7 @@ class QueueViewModel extends ChangeNotifier {
   QueueFilter _filter = QueueFilter.all;
   String _accountQuery = '';
   String? _selectedTransactionId;
+  String? _selectedCaseId;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -25,11 +26,18 @@ class QueueViewModel extends ChangeNotifier {
   QueueFilter get filter => _filter;
   String get accountQuery => _accountQuery;
   String? get selectedTransactionId => _selectedTransactionId;
+  String? get selectedCaseId => _selectedCaseId;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
   void selectTransaction(String? id) {
     _selectedTransactionId = id;
+    _selectedCaseId = null;
+    notifyListeners();
+  }
+
+  void selectCase(String? caseId) {
+    _selectedCaseId = caseId;
     notifyListeners();
   }
 
@@ -93,6 +101,7 @@ class QueueViewModel extends ChangeNotifier {
     _filter = QueueFilter.all;
     _accountQuery = '';
     _selectedTransactionId = null;
+    _selectedCaseId = null;
     _isLoading = false;
     _errorMessage = null;
     notifyListeners();
