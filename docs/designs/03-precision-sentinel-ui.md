@@ -1,71 +1,65 @@
 # 03 — Precision Sentinel Flutter MVVM & UX Specification
 
-* **Status:** Draft (Quest 2)
+* **Status:** Resolved & Ready for Implementation (Quest 2)
 * **Author:** MD. Ahnaf Shahryar Nayem
-* **Scope:** Flutter 3.50 / Dart 3.14 MVVM architecture, zero-float BDT formatting, Precision Sentinel Material 3 tokens, 4 core screens + Demo Login Gate, and responsive breakpoints.
+* **Scope:** Flutter 3.50 / Dart 3.14 MVVM architecture, zero-float BDT formatting, WCAG AA Precision Sentinel tokens, `go_router` responsive layout, and 4 core screens + Demo Login Gate.
 
 ---
 
 ## 1. Architecture & Zero-Float Frontend Rule
 
 - **Pattern:** Official Flutter MVVM:
-  - `lib/models/`: Immutable typed DTOs (`AuthSession`, `TransactionVerdict`, `TriggeredRule`, `AnalystCase`, `CaseNote`, `CopilotSummary`, `DashboardSummary`).
-  - `lib/repositories/`: API clients over `package:http` with JWT bearer injection and structured `ApiException` parsing.
-  - `lib/viewmodels/`: `ChangeNotifier` ViewModels (`AuthViewModel`, `QueueViewModel`, `EvaluatorViewModel`, `VerdictDetailViewModel`, `CaseWorkspaceViewModel`).
-  - `lib/routing/`: `go_router` with `refreshListenable: authViewModel` redirect guard (unauthenticated -> `/login`).
-- **Zero-Float BDT Rule:** Never parse or store BDT amounts in Dart `double`. Keep `amountBdt` as `String` (e.g., `"49000.00"`) or `int amountPaisa` and render with `FontFeature.tabularFigures()` for aligned financial columns.
+  - `lib/models/`: Immutable typed DTOs (`AuthSession`, `TransactionVerdict`, `TriggeredRule`, `AnalystCaseSummary`, `AnalystCaseDetail`, `CaseNote`, `CopilotSummary`, `DashboardSummary`) matching Spec 1's canonical JSON keys (`amount_bdt`, `tx_timestamp_dhaka`, `tx_timestamp_utc`, `created_at_utc`, `opened_by_sub`, `resolved_by_sub`, `author_sub`, `analyst_case`).
+  - `lib/repositories/`: API clients over `package:http` with JWT bearer injection, structured `ApiException` parsing (`{"error": {"code", "message", "details"}}`), and a **`401` interceptor** that immediately calls `authViewModel.logout()` (triggering `go_router` redirect to `/login`).
+  - `lib/viewmodels/`: `ChangeNotifier` ViewModels (`AuthViewModel`, `QueueViewModel`, `EvaluatorViewModel`, `VerdictDetailViewModel`, `CaseWorkspaceViewModel`). Role switching or logout **must** clear/reset all cached data in `QueueViewModel`, `VerdictDetailViewModel`, and `CaseWorkspaceViewModel`.
+- **Zero-Float BDT Rule:** Standardize all Dart DTOs on `String amountBdt` (matching Spec 1's 2-decimal-place string, e.g., `"49000.00"`). Never call `double.parse` on BDT amounts; format commas via pure string/integer splitting and render with `FontFeature.tabularFigures()`.
 
 ---
 
-## 2. Precision Sentinel Design System (No Neon-Glass)
+## 2. Precision Sentinel Design System (WCAG AA & Zero Neon-Glass)
 
-Strictly **no** glassmorphism, backdrop blur cards, neon glows, or dark-cyberpunk gradients. High-contrast Material 3 neutral surfaces with semantic status tokens meeting WCAG AA (`>= 4.5:1` text contrast):
+Strictly **no** glassmorphism, backdrop blur cards, neon glows, or dark-cyberpunk gradients. High-contrast Material 3 neutral surfaces with WCAG AA verified contrast ratios:
 
-| Token | Hex | Usage |
+| Token | Hex | Contrast / Usage |
 | :--- | :--- | :--- |
 | `surfaceCanvas` | `#F8FAFC` | App scaffold background |
 | `surfaceCard` | `#FFFFFF` | Primary cards, master-detail panes |
 | `borderSubtle` | `#E2E8F0` | 1px crisp card/table dividers |
 | `inkPrimary` | `#0F172A` | Primary headings & tabular BDT figures |
 | `inkSecondary` | `#475569` | Metadata, timestamps, rule descriptions |
-| `emeraldPrimary` (`APPROVE`) | `#059669` | Primary brand accent, `APPROVE` badge (`#ECFDF5` bg, `#065F46` text) |
-| `amberWarning` (`REVIEW`) | `#D97706` | `REVIEW` badge & untriaged alert (`#FFFBEB` bg, `#92400E` text) |
-| `crimsonDanger` (`BLOCK`) | `#DC2626` | `BLOCK` badge & destructive actions (`#FEF2F2` bg, `#991B1B` text) |
+| `emeraldPrimary` (`APPROVE` text/fill) | `#047857` | **5.22:1** on `#FFFFFF`, **4.99:1** on `#F8FAFC`, **5.48:1** with white text (`FilledButton`) |
+| `emeraldAccent` (borders/icons only) | `#059669` | `>= 3:1` non-text borders/icons only (never body text or white-text button fill) |
+| `emeraldBadge` | `#ECFDF5` / `#065F46` | **7.35:1** (`APPROVE` badge bg/text) |
+| `amberTextFill` (`REVIEW` text/fill) | `#B45309` | **5.00:1** on `#FFFFFF`, **4.78:1** on `#F8FAFC`, **5.02:1** with white text |
+| `amberAccent` (borders/icons only) | `#D97706` | `>= 3:1` non-text borders/icons only |
+| `amberBadge` | `#FFFBEB` / `#92400E` | **6.87:1** (`REVIEW` badge bg/text) |
+| `crimsonDanger` (`BLOCK` text/fill) | `#DC2626` | **4.83:1** on `#FFFFFF`, **4.62:1** on `#F8FAFC` |
+| `crimsonBadge` | `#FEF2F2` / `#991B1B` | **7.68:1** (`BLOCK` badge bg/text) |
 
 ---
 
-## 3. Core Screens & Navigation
+## 3. Core Screens & Responsive `go_router` Navigation
 
-### 0. Demo Login Gate (`/login`)
-- 1-click sign-in cards for **`Fraud Analyst`** and **`Ops Lead`** calling `POST /api/v1/auth/demo-login`.
-- Displays active role badge (`FRAUD ANALYST` / `OPS LEAD`) in the persistent app bar / navigation rail with a 1-click role switch / logout action.
+### 3.1 `go_router` Route Table (`StatefulShellRoute.indexedStack`)
+- `/login` — Demo Login Gate (unauthenticated redirect target).
+- Shell Tab 0 (`/queue`): Risk Queue / Dashboard.
+  - `< 840dp`: Pushing `/transactions/:id` or `/cases/:caseId` opens a full-screen detail route.
+  - `>= 840dp`: Selecting a row or navigating to `/transactions/:id` or `/cases/:caseId` renders the detail/case view in the right-hand master-detail pane without losing queue scroll/filter state.
+- Shell Tab 1 (`/evaluate`): Transaction Evaluator.
 
-### 1. Risk Queue / Dashboard (`/queue`)
-- **Top KPI Strip:** Total Evaluated, `APPROVE` (Emerald), `REVIEW` (Amber, with **Untriaged `REVIEW`** count badge), `BLOCK` (Crimson), Open Cases.
-- **Exception-First Triage List:** Filter chips (`All`, `Untriaged REVIEW`, `REVIEW`, `BLOCK`, `APPROVE`) + account search. Shows `transaction_id`, `account_id`, tabular `BDT` amount, `Asia/Dhaka` timestamp, `risk_score`, `decision` badge, and `0..1` case status pill.
-
-### 2. Transaction Evaluator (`/evaluate`)
-- Form fields: `account_id`, `device_id`, `counterparty_id`, `amount` (validated `^\d+(\.\d{1,2})?$` > 0), `Asia/Dhaka` timestamp picker (defaults to current Dhaka time), and auto-generated/editable `idempotency_key`.
-- **Quick Test Presets:** One-click fill buttons for seeded scenarios (e.g., *Off-Hours Alone (APPROVE)*, *Structuring + New Device (REVIEW)*, *High Amount + Velocity (BLOCK)*).
-- On submit, navigates directly to `/transactions/:id`.
-
-### 3. Risk Verdict Detail (`/transactions/:id`)
-- **Separated Verdict Header:** Distinct numeric `risk_score` card (`0–100`) alongside the `decision` badge (`APPROVE` / `REVIEW` / `BLOCK`)—never merged into one label.
-- **Evidence Breakdown:** Table of `triggered_rules` (`rule_code`, `+weight`, reason), `Asia/Dhaka` timestamp, and tabular BDT amount.
-- **0..1 Case CTA:**
-  - If case exists: `Open Case Workspace` button.
-  - If no case exists: `Open AnalystCase` button (for `APPROVE`, enabled only for `OPS_LEAD` with mandatory `escalation_reason` dialog; disabled with tooltip for `FRAUD_ANALYST`).
-
-### 4. Analyst Case Workspace (`/cases/:caseId`)
-- **Guarded State Controls:** `OPEN` -> `Start Review (IN_REVIEW)` -> `Resolve Safe` / `Resolve Fraud` (with mandatory `resolution_rationale` modal; `BLOCK` and `APPROVE` resolution disabled for `FRAUD_ANALYST` with clear `Ops Lead Required` indicator).
-- **Append-Only Notes Timeline:** Chronological `CaseNote` feed + composer.
-- **Read-Only AI Copilot Card:** `EN` / `BN` toggle + `Generate Summary` button. Displays structured summary, verification checklist, a visible `Deterministic Fallback` or `LLM` source badge, and the read-only disclaimer.
+### 3.2 Screen Details
+0. **Demo Login Gate (`/login`):** 1-click `Fraud Analyst` (`FRAUD_ANALYST`) and `Ops Lead` (`OPS_LEAD`) sign-in cards calling `POST /api/v1/auth/demo-login`, with persistent role badge and 1-click role switch/logout.
+1. **Risk Queue / Dashboard (`/queue`):** KPI strip (`total_transactions`, `approve_count`, `review_count`, `untriaged_review_count`, `block_count`, `open_cases_count`), filter chips (`All`, `Untriaged REVIEW`, `REVIEW`, `BLOCK`, `APPROVE`), `account_id` search, and embedded `analyst_case` status pills.
+2. **Transaction Evaluator (`/evaluate`):** Validates `amount_bdt` against `^\d+(\.\d{1,2})?$` (`> 0`), `Asia/Dhaka` timestamp picker always serialized with explicit `+06:00` or `Z` offset (never bare `DateTime.toIso8601String()`), and auto-generated `idempotency_key`.
+   - **Quick Test Presets:** Off-Hours preset dynamically picks the most recent past `03:15:00+06:00` (yesterday if current Dhaka time `< 03:15`, today otherwise) so it never triggers `422 FUTURE_TIMESTAMP_EXCEEDED`.
+3. **Risk Verdict Detail (`/transactions/:id`):** Separated numeric `risk_score` (`0–100`) card vs. `decision` badge (`APPROVE` / `REVIEW` / `BLOCK`), tabular `amount_bdt`, `tx_timestamp_dhaka`, `triggered_rules` weight table, and RBAC-guarded `Open AnalystCase` / `View Case Workspace` CTA.
+4. **Analyst Case Workspace (`/cases/:caseId`):** Guarded `OPEN -> IN_REVIEW -> RESOLVED_SAFE | RESOLVED_FRAUD` controls (`BLOCK` / `APPROVE` resolution disabled for `FRAUD_ANALYST` with `Ops Lead Required` indicator), append-only `notes` timeline, and read-only AI Copilot `EN`/`BN` card displaying `source` (`LLM` vs `Deterministic Fallback`) and disclaimer.
 
 ---
 
-## 4. Responsive Breakpoints & Accessibility
+## 4. Breakpoints & Accessibility (`flutter_a11y_agent`)
 
-- **Mobile (`< 600dp`):** Bottom `NavigationBar` (`Queue`, `Evaluate`), single-column scrollable layouts, full-screen detail push routes.
-- **Tablet (`600dp – 839dp`):** Compact `NavigationRail`, single-pane content with wider form/card constraints (`maxWidth: 720`).
-- **Desktop / Web (`>= 840dp`):** Extended `NavigationRail` + split master-detail on Risk Queue (queue list on left, Verdict Detail / Case Workspace on right).
-- **Accessibility (`flutter_a11y_agent`):** Minimum `48x48dp` touch targets, explicit `Semantics` labels on score gauges and status badges (never rely on color alone), and keyboard/focus traversal on desktop.
+- **Mobile (`< 600dp`):** Bottom `NavigationBar` (`Queue`, `Evaluate`), single-column scrollable layout, full-screen detail push routes.
+- **Tablet (`600dp – 839dp`):** Compact `NavigationRail`, single-pane content (`maxWidth: 720`), full-screen detail push routes.
+- **Desktop / Web (`>= 840dp`):** Extended `NavigationRail` + split master-detail pane.
+- **Accessibility:** Minimum `48x48dp` touch targets, explicit `Semantics` labels on score gauges and status badges (never color alone), and keyboard/focus traversal on desktop.
