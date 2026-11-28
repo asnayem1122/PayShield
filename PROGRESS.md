@@ -1,7 +1,7 @@
 # PayShield (Precision Sentinel) — Progress
 
 ## Current Phase
-**Quest 1: Multi-Lens Brainstorm (`docs/concepts_brief.md`)** — Completed. Anchored hypothesis stress-tested across all 7 Goldfish lenses (`egm-brainstorm`); no app code scaffolded yet.
+**Quest 2: Formal Design Specs (`docs/designs/`)** — Drafted and ready for user review before `/egm-review` (no app code scaffolded yet).
 
 ## Locked Iron Laws
 1. **Deterministic Scoring Engine:** `HEURISTIC_RULES_V1` (0–100) is owned strictly by FastAPI — not an ML model unless explicitly specified in a later phase.
@@ -13,19 +13,17 @@
 
 ## Active Decisions
 - Workspace initialized at `D:\Code\PayShield` (remote: `https://github.com/asnayem1122/PayShield.git`).
-- **Python Tooling Rule:** Never invoke bare `python` (blocked by Windows Store alias); always use `py -3.15` and later `backend/.venv/Scripts/python.exe`.
-- **SQLite `Decimal` Storage:** Use `INTEGER` paisa (`amount * 100`) via a custom SQLAlchemy `TypeDecorator` (`BdtPaisaType`) and serialize BDT as 2-dp strings in JSON DTOs.
-- **Authoritative Server-Side Signals:** Velocity (`10m` window), `NEW_DEVICE`, and `NEW_COUNTERPARTY` (with cold-start guard `prior_tx_count >= 1`) are computed server-side via `AccountHistoryContext`, never from client-supplied flags.
-- **`AnalystCase` RBAC:** Manual case creation only (`UNIQUE(transaction_id)` -> `409 Conflict`). `Fraud Analyst` resolves `REVIEW`; `Ops Lead` additionally resolves `BLOCK` (mandatory rationale) and opens post-hoc `APPROVE` audit cases (mandatory escalation reason).
-- **Demo Auth & AI Guardrail:** Real `HS256` JWT via `POST /api/v1/auth/demo-login` (pure-Python `PyJWT`); read-only AI Copilot (EN/BN) with deterministic local template fallback.
-- **Responsive Flutter Target:** MVVM (`ChangeNotifier` + `go_router` + `http`) across `<600dp` mobile and `>=840dp` desktop/web.
+- **Python Tooling Rule:** Never invoke bare `python` (blocked by Windows Store alias); always use `py -3.15` and `backend/.venv/Scripts/python.exe`.
+- **Python 3.15 Binary Wheels Verified:** `--only-binary=:all:` dry-run passed for `fastapi`, `uvicorn`, `SQLAlchemy`, `aiosqlite`, `alembic`, `greenlet`, `PyJWT`, `tzdata`, `pytest`, `httpx`, and `pydantic_core`.
+- **SQLite `Decimal` Storage:** `BdtPaisaType` (`INTEGER` paisa <-> `Decimal`) with `WAL` mode, `PRAGMA foreign_keys=ON`, and `BEGIN IMMEDIATE` on `evaluate`.
+- **`AnalystCase` Lifecycle:** Strict `OPEN -> IN_REVIEW -> RESOLVED_SAFE | RESOLVED_FRAUD` (terminal); RBAC split between `FRAUD_ANALYST` and `OPS_LEAD`.
+- **Responsive Flutter Target:** MVVM (`ChangeNotifier` + `go_router` + `http`) across `<600dp` mobile and `>=840dp` desktop/web with zero-float BDT formatting.
 
 ## Completed Artifacts
-- `.gitignore` — Python, Flutter/Dart, `.env`, and OS/IDE exclusions.
-- `GEMINI.md` — Workspace-scoped rules enforcing PayShield's 6 Locked Iron Laws and Python tooling rule.
-- `PROGRESS.md` — Updated through Quest 1.
-- `docs/concepts_brief.md` — Multi-lens Goldfish brainstorm brief locking `HEURISTIC_RULES_V1`, `AnalystCase` RBAC, Python 3.15 risk mitigations, and Precision Sentinel 4-screen UX.
-- Empty directories: `backend/`, `mobile/`, `docs/designs/`.
+- `.gitignore`, `GEMINI.md`, `PROGRESS.md`, `docs/concepts_brief.md`
+- `docs/designs/01-risk-engine-and-api.md`
+- `docs/designs/02-data-and-analyst-case.md`
+- `docs/designs/03-precision-sentinel-ui.md`
 
 ## Next Quest
-**Quest 2: Formal Design & Python 3.15 Dependency Probe** — Verify `py -3.15` wheel compatibility in `backend/.venv`, then formalize API contracts, DB schema, and UI tokens in `docs/designs/` (e.g., via `/egm-draft`) before scaffolding `backend/` and `mobile/`.
+Run `/egm-review` on `docs/designs/` to stress-test the three specs, then proceed to Quest 3 (Backend TDD & FastAPI scaffolding).
