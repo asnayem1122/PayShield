@@ -1,0 +1,77 @@
+name: PayShield CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (FastAPI + pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.15
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install Python binary wheels
+        run: python -m pip install --upgrade pip && pip install --only-binary=:all: -r requirements.txt
+
+      - name: Run Alembic migrations and double-seed idempotency check
+        env:
+          PAYSHIELD_DATABASE_URL: "sqlite+aiosqlite:////tmp/payshield_ci.db"
+          PAYSHIELD_DEMO_MODE: "true"
+          PAYSHIELD_JWT_SECRET: "ci-test-secret-key-at-least-32-characters"
+        run: |
+          python -m alembic upgrade head
+          python -m app.seed
+          python -m app.seed
+
+      - name: Run pytest suite
+        run: python -m pytest -v
+
+  mobile:
+    name: Mobile (Flutter analyze, test & web build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+
+      - name: Fetch Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart/Flutter code
+        run: flutter analyze --fatal-infos --fatal-warnings
+
+      - name: Run Flutter unit & widget tests
+        run: flutter test
+
+      - name: Build Flutter Web bundle
+        run: flutter build web
